@@ -54,8 +54,12 @@ export function useAppointments({ from, to, doctorId }, { live = false } = {}) {
   });
 }
 
-export function useMyAppointments() {
-  return useQuery({ queryKey: appointmentKeys.mine, queryFn: ({ signal }) => api('/appointments/mine', { signal }) });
+export function useMyAppointments({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: appointmentKeys.mine,
+    queryFn: ({ signal }) => api('/appointments/mine', { signal }),
+    enabled,
+  });
 }
 
 export function useAppointment(id) {
@@ -129,6 +133,23 @@ export function useSaveWorkingHours(doctorId) {
       queryClient.invalidateQueries({ queryKey: ['doctors'] });
     },
   });
+}
+
+// ------------------------------------------------------------------ same-day rule
+
+/** Statuses that count as a live visit for one-booking-per-doctor-per-day (mirrors the backend's hasLiveBooking). */
+const LIVE_VISIT_STATUSES = new Set(['BOOKED', 'CHECKED_IN', 'IN_CONSULTATION', 'COMPLETED']);
+
+/**
+ * Doctor IDs the patient already has a live visit with on clinic date `day` ("YYYY-MM-DD").
+ * The patient booking form disables these so the same doctor can't be booked twice that day.
+ */
+export function doctorsBookedOn(mine, day) {
+  const all = [...(mine?.upcoming ?? []), ...(mine?.past ?? [])];
+  return new Set(
+    all.filter((a) => LIVE_VISIT_STATUSES.has(a.status) && clinicDate(0, new Date(a.scheduledAt)) === day)
+       .map((a) => a.doctor.id),
+  );
 }
 
 // ------------------------------------------------------------------ dates (clinic time zone)

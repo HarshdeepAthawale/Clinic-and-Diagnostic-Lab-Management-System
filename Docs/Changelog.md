@@ -6,6 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/): grouped by versi
 
 Phase 01 is complete except creating the shared Supabase project; Phases 02–10 are complete. See [[Tracker]] for current status.
 
+### Fixed — patient self-booking
+- The patient booking page now disables every doctor the patient already has a live visit with on the chosen day ("Already booked that day"), clears the doctor when the day changes to one where they're booked, and maps the backend's `409 ALREADY_BOOKED` to a friendly message. The backend rule itself (one live booking per patient per doctor per day, `hasLiveBooking`) is unchanged — the patient UI just surfaces it before the submit. Front-desk booking is untouched. Frontend tests: 132 passing.
+
 ### Added — Phase 10 (Stretch Features & Demo Readiness)
 - **QR-verified reports** (ADR-027): Flyway `V11__report_verification.sql` gives every report a random 128-bit code, fixed once issued. The PDF prints a QR code and the address beside the pathologist's stamp; a public page (`/verify/<code>`, `GET /api/public/reports/{code}`) confirms the clinic issued it — report number, patient initials, tests, verifier — and never shows results; anything that isn't a real code is the same 404.
 - **Critical value alerts** (ADR-028): `V12__critical_alerts.sql` marks a report critical when it is created and records the ordering doctor's acknowledgement (who, when, note) once, by a single conditional update; the database keeps it fixed. The doctor sees a pinned "Critical results" card and a count on the bell until they acknowledge; the lab sees every waiting one; the admin only a count and the longest wait. It never blocks dispatch.

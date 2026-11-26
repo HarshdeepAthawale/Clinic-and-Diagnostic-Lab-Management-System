@@ -8,6 +8,8 @@ const MESSAGES = {
   FORBIDDEN: "You don't have access to this area.",
   NO_CARE_RELATIONSHIP:
     "You don't have an appointment with this patient. Ask the front desk to book them in.",
+  ALREADY_BOOKED: "You already have an appointment with this doctor on that day — pick another day or another doctor.",
+  SLOT_TAKEN: 'That time was just taken — pick another slot.',
   CSRF_HEADER_MISSING: 'Your request was blocked for security reasons. Refresh the page and try again.',
   VALIDATION_FAILED: 'Some details need fixing — see the highlighted fields.',
   INTERNAL_ERROR: 'Something went wrong on our side. Please try again in a moment.',

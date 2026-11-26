@@ -49,8 +49,13 @@ export function PatientPicker({ value, onChange, autoFocus }) {
   );
 }
 
-/** Doctor cards. Doctors without working hours can still take walk-ins but not bookings. */
-export function DoctorPicker({ value, onChange, requireHours = false }) {
+const NO_BLOCKED = new Set();
+
+/**
+ * Doctor cards. Doctors without working hours can still take walk-ins but not bookings.
+ * `blockedIds` (doctors the patient already has a visit with on the chosen day) are disabled too.
+ */
+export function DoctorPicker({ value, onChange, requireHours = false, blockedIds = NO_BLOCKED }) {
   const doctors = useDoctors();
   if (doctors.isPending) return <Skeleton height={64} radius="md" />;
   if (!doctors.data?.length) {
@@ -59,7 +64,8 @@ export function DoctorPicker({ value, onChange, requireHours = false }) {
   return (
     <div className={classes.doctors} role="radiogroup" aria-label="Doctor">
       {doctors.data.map((d) => {
-        const disabled = requireHours && !d.hasWorkingHours;
+        const blocked = blockedIds.has(d.id);
+        const disabled = blocked || (requireHours && !d.hasWorkingHours);
         return (
           <UnstyledButton
             key={d.id}
@@ -74,7 +80,9 @@ export function DoctorPicker({ value, onChange, requireHours = false }) {
             </Avatar>
             <div style={{ minWidth: 0 }}>
               <Text size="sm" fw={600} truncate>{d.fullName}</Text>
-              <Text size="xs" c="var(--text-muted)" truncate>{disabled ? 'No booking hours set' : d.specialization}</Text>
+              <Text size="xs" c="var(--text-muted)" truncate>
+                {blocked ? 'Already booked that day' : disabled ? 'No booking hours set' : d.specialization}
+              </Text>
             </div>
           </UnstyledButton>
         );

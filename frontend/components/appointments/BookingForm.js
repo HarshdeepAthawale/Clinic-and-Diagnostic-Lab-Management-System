@@ -3,7 +3,7 @@
 import { Alert, Button, Divider, Group, Stack, Text, Textarea } from '@mantine/core';
 import { IconAlertCircle, IconCalendarCheck } from '@tabler/icons-react';
 import { useState } from 'react';
-import { clinicDate, dayLabel, useBookAppointment, useDoctors } from '@/lib/appointments';
+import { clinicDate, dayLabel, doctorsBookedOn, useBookAppointment, useDoctors, useMyAppointments } from '@/lib/appointments';
 import { friendlyMessage } from '@/lib/errors';
 import { formatTime } from '@/lib/format';
 import { DoctorPicker, PatientPicker, SlotPicker } from './Pickers';
@@ -27,6 +27,9 @@ function Step({ n, title, children, muted }) {
 export function BookingForm({ role, initialPatient = null, onBooked }) {
   const forFrontDesk = role === 'RECEPTIONIST';
   const doctors = useDoctors();
+  // Patients see which doctors they already have a visit with on the chosen day, so the same
+  // doctor can't be booked twice that day (the backend rejects it with ALREADY_BOOKED anyway).
+  const mine = useMyAppointments({ enabled: !forFrontDesk });
   const book = useBookAppointment();
   const [patient, setPatient] = useState(initialPatient);
   const [doctorId, setDoctorId] = useState(null);
@@ -35,8 +38,16 @@ export function BookingForm({ role, initialPatient = null, onBooked }) {
   const [reason, setReason] = useState('');
 
   const doctor = doctors.data?.find((d) => d.id === doctorId);
-  const ready = (!forFrontDesk || patient) && doctorId && slot;
+  const blockedIds = doctorsBookedOn(mine.data, date);
+  const ready = (!forFrontDesk || patient) && doctorId && slot && !blockedIds.has(doctorId);
   let n = 0;
+
+  /** Switching day clears the slot — and the doctor too if they're already booked that day. */
+  const changeDate = (d) => {
+    setDate(d);
+    setSlot(null);
+    if (doctorId && doctorsBookedOn(mine.data, d).has(doctorId)) setDoctorId(null);
+  };
 
   const submit = () =>
     book.mutate(
@@ -56,11 +67,11 @@ export function BookingForm({ role, initialPatient = null, onBooked }) {
         </Step>
       )}
       <Step n={++n} title="Doctor" muted={forFrontDesk && !patient}>
-        <DoctorPicker value={doctorId} onChange={(id) => { setDoctorId(id); setSlot(null); }} requireHours />
+        <DoctorPicker value={doctorId} onChange={(id) => { setDoctorId(id); setSlot(null); }} requireHours blockedIds={blockedIds} />
       </Step>
       <Step n={++n} title="Day and time" muted={!doctorId}>
         {doctorId ? (
-          <SlotPicker doctorId={doctorId} date={date} onDateChange={setDate} value={slot} onChange={setSlot} />
+          <SlotPicker doctorId={doctorId} date={date} onDateChange={changeDate} value={slot} onChange={setSlot} />
         ) : (
           <Text size="sm" c="var(--text-muted)">Choose a doctor to see free times.</Text>
         )}
