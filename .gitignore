@@ -33,3 +33,6 @@ Thumbs.db
 frontend/AGENTS.md
 frontend/CLAUDE.md
 scripts/.demo-state.json
+# JDK-only build output
+backend/out/
+.codex-docx-render/
