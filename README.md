@@ -1,165 +1,164 @@
 # Clinic and Diagnostic Lab Management System (CDLMS)
 
-CDLMS is a full-featured web application that manages the end-to-end workflow of a combined clinic and diagnostic laboratory — from patient registration and doctor consultations through lab sample processing, result verification, report generation, billing, and admin analytics.
+A web application that runs a clinic and its diagnostic laboratory as one system: from registering a patient and the doctor's consultation, through sample collection and testing, to a **pathologist-verified lab report** delivered to the patient, and the bill that goes with it.
 
-Built as a beginner-friendly Java project using only Java 21 and standard JDK APIs, with no external libraries, frameworks, or databases.
+| | |
+|---|---|
+| **Status** | All 10 planned phases implemented (see [Tracker](Docs/Tracker.md)) |
+| **Users** | 6 roles: patient, doctor, pathologist, receptionist, lab technician, admin |
+| **Backend** | Java 21, Spring Boot 4.1, Spring Security (JWT), JPA, Flyway |
+| **Frontend** | Next.js 16 (App Router), React 19, Mantine 9, TanStack Query. **JavaScript only** |
+| **Database** | PostgreSQL 17, 12 migrations |
+| **Tests** | 259 backend (JUnit, MockMvc, Testcontainers) and 119 frontend (Vitest), all passing |
 
----
+## 1. Problem and scope
 
-## Technology
+In a small clinic with its own lab, patient details, lab orders, sample handling and billing usually live in separate places. That leads to three concrete failures this project addresses:
 
-| Layer | Technology |
-|-------|-----------|
-| Language | Java 21 |
-| HTTP server | JDK `com.sun.net.httpserver.HttpServer` |
-| HTML generation | Java text blocks (server-rendered pages) |
-| Data storage | Java records + `ArrayList` (in-memory) |
-| Auth / sessions | Cookie-based sessions with CSRF protection |
-| Tests | JDK `HttpClient` + plain assertions |
-| Build / run | PowerShell scripts (`run.ps1`, `test.ps1`) |
+1. **Results released without clinical sign-off.** A report cannot exist here until a pathologist has verified the result, and the database enforces it.
+2. **No chain of custody for samples.** Every sample step is recorded with who and when, and cannot be edited afterwards. Rejected samples are kept and redrawn as new samples.
+3. **Patient data visible to the wrong people.** Access is limited per role and per patient, and every doctor's read of a patient record is logged.
 
-There is no JavaScript, Node.js, Maven, Gradle, Spring, Thymeleaf, database driver, Docker requirement, or external library.
+Out of scope by design: native apps, insurance claims, multi-branch tenancy, online payment gateways, telemedicine ([NonGoals](Docs/NonGoals.md)).
 
----
+## 2. Features
 
-## Roles
+| Module | What it does |
+|---|---|
+| Registration and records | Front desk registers patients (with a one-time code to link a login); medical record with allergies, blood group and history |
+| Appointments and queue | Booking by slot, walk-in tokens, a live queue board per doctor, reminder emails |
+| Consultations | Notes, vitals, prescription builder, prescription PDF; locked once completed |
+| Lab catalog and orders | Tests with tube type, patient preparation, normal and critical ranges; ordered from a consultation or directly |
+| Sample lifecycle | Collect, receipt check, reject and redraw, testing; printable QR label; full status history |
+| Results and verification | Server-side range flags, pathologist verify or return for retest, attempts kept |
+| Reports | PDF with the pathologist's stamp and a **QR code** anyone can scan to confirm it is genuine; email or download dispatch |
+| Critical value alerts | The ordering doctor sees a pinned alert until they acknowledge it (who and when recorded) |
+| Trends | The same test across visits, drawn with its normal range |
+| Billing | Invoice per visit or lab order, part payments, logged discounts with a front-desk cap |
+| Inventory | Stock with low-stock warnings; every change is a recorded movement |
+| Admin insights | Revenue, patients, most-ordered tests, staff activity and turnaround time by test |
+| Staff accounts | Admin adds and deactivates accounts; one-time temporary password |
 
-The system has six roles, each with a distinct set of screens:
+## 3. Architecture
 
-| Role | What they do |
-|------|-------------|
-| **Reception** | Register patients, manage the appointment queue, process billing and payments |
-| **Doctor** | View schedule, conduct consultations, write prescriptions, order lab tests |
-| **Lab Technician** | Collect and log samples, receive samples, enter test results |
-| **Pathologist** | Verify results and digitally sign off before a report can be issued |
-| **Admin** | View analytics dashboard, manage staff accounts, monitor inventory |
-| **Patient** | Book appointments, track sample progress, download reports, pay invoices |
+![System architecture](Docs/diagrams/architecture.svg)
 
-Demo accounts (all use password `Demo@12345`):
+The browser only talks to the Next.js app, which forwards `/api` to Spring Boot. Authentication is a JWT in an `httpOnly` cookie, and every change carries an `X-CSRF-Protection` header. Decisions and their reasons are recorded as 32 ADRs in [Decisions](Docs/Decisions.md).
 
-```
-reception@demo.cdlms.dev
-doctor@demo.cdlms.dev
-lab@demo.cdlms.dev
-pathologist@demo.cdlms.dev
-admin@demo.cdlms.dev
-patient@demo.cdlms.dev
-```
+## 4. Workflow
 
----
+### Patient journey
 
-## Application Flow
+![Patient journey flowchart](Docs/diagrams/patient-journey.svg)
 
-### Core end-to-end flow
+### Sample lifecycle
 
-```
-Patient books appointment
-        │
-        ▼
-Receptionist registers the patient and assigns a queue token
-        │
-        ▼
-Doctor conducts consultation, writes prescription, orders lab test(s)
-        │
-        ▼
-Lab Technician collects the sample and logs it (tube type, timestamp, staff ID)
-        │
-        ▼
-Sample received at lab — inspected and either Received or Rejected (reason logged)
-        │
-        ▼
-Technician runs the test and enters the result
-        │
-        ▼
-Pathologist reviews the result — verifies and signs, or returns for retest
-        │
-        ▼
-Report generated (PDF, dispatched to patient)
-        │
-        ▼
-Invoice created (consultation fee + test charges) → payment collected at counter
-```
+![Sample lifecycle state machine](Docs/diagrams/sample-lifecycle.svg)
 
-### Sample state machine
+Only the moves shown are allowed. The database rejects any other move, and refuses to create a report for a sample without a verified result.
 
-```
-Ordered → Collected → Received at Lab → In Testing → Result Entered → Verified → Report Generated → Dispatched
-                              │                │
-                              ▼                ▼
-                           Rejected        Rejected
-                      (quality check)   (sample exhausted)
-                              │                │
-                              └────────────────┘
-                                       │
-                              Notify front desk → patient redraw
-```
+## 5. Data model
 
-A result returned by the pathologist sends the same sample back to **In Testing** while keeping the original result on record.
+![Core data model](Docs/diagrams/data-model.svg)
 
----
+Full column-level description: [Schema](Docs/Schema.md).
 
-## How the Application Works
+## 6. Security and data integrity
 
-### Server
-`ClinicServer.java` registers a single root context on `HttpServer` and routes all requests by method + path. Each route reads the session cookie to identify the user, checks their role, then calls the appropriate `ClinicData` method and renders a response with `Pages.java`.
+![Layers that protect a request](Docs/diagrams/security-layers.svg)
 
-### Data
-`ClinicData.java` holds the application state as plain Java records in `ArrayList` collections. The class is thread-safe on mutations (`synchronized`). Data resets to built-in demo values on each restart — no persistence layer is needed for this project.
+| Role | Can | Cannot |
+|---|---|---|
+| Patient | See own record, appointments, prescriptions, bills, trends, and reports once sent | See anyone else's data |
+| Doctor | Search patients; open the full record with a care relationship; consult, prescribe, order tests; acknowledge critical results | Open a record without an appointment or token; verify results |
+| Pathologist | Verify or return results; see the patient's lab history | Verify a result they entered themselves; see billing |
+| Receptionist | Register, book, queue, bill and take payments | See lab results or prescriptions |
+| Lab technician | Collect, receive, reject, test, enter results, dispatch reports, record stock use | Verify results; see billing |
+| Admin | Insights, staff accounts, inventory setup, invoices and larger discounts | Write prescriptions or verify results |
 
-### HTML
-`Pages.java` generates every screen as a Java text block. Navigation, tables, forms, and status badges are built directly in Java strings. There is no template engine.
+Details: [Security](Docs/Security.md) and [Rules](Docs/Rules.md). Highlights:
 
-### Auth & Sessions
-`Security.java` manages user accounts, password checks, and an in-memory session map keyed to a secure random cookie. Each request is authenticated from that cookie before routing.
+- Passwords are hashed (BCrypt); sign-in and registration-code guessing are rate-limited.
+- Public endpoints: sign-in, registration, and the report authenticity check, which returns no results.
+- API documentation is off unless explicitly enabled.
 
-### Tests
-`AppTest.java` starts a real `ClinicServer` on a random port, fires HTTP requests with `java.net.http.HttpClient`, and asserts on status codes and response bodies — no mocking.
+## 7. Testing
 
----
+| Suite | Count | Covers |
+|---|---|---|
+| Backend integration and unit | 259 | Role access, CSRF, every workflow through the API, database triggers and constraints, concurrency (stock, acknowledgements, report receipt), PDFs |
+| Frontend | 119 | Validation and formatting logic, range flags, charts helpers, status components |
 
-## Run the project
+Integration tests run against a real PostgreSQL started by Testcontainers, so they use the real migrations. The end-to-end rehearsal is `scripts/demo-walkthrough.mjs`, which signs in as every role and drives the full journey through the API, stopping at the first failing step. The plan and priority cases are in [TestPlan](Docs/TestPlan.md).
 
-Ensure Java 21 or newer is installed:
-
-```powershell
-java -version
-javac -version
+```bash
+cd backend && ./mvnw test        # needs Docker running
+cd frontend && npm test          # unit tests
+cd frontend && npm run lint
 ```
 
-Then:
+## 8. Run locally
 
-```powershell
+Requirements: JDK 21, Node 20+, Docker Desktop. Maven is bundled (`mvnw`).
+
+```bash
+docker compose up -d                                  # PostgreSQL and Mailpit (mail inbox at :8025)
+
 cd backend
-.\run.ps1
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev # http://localhost:8080, loads demo accounts
+
+cd frontend                                           # in a second terminal
+npm install
+npm run dev                                           # http://localhost:3000
 ```
 
-Open [http://localhost:8080](http://localhost:8080).
+Optional: fill the database with a realistic demo (about a minute, local only, resumable):
 
-## Run the tests
-
-```powershell
-cd backend
-.\test.ps1
+```bash
+node scripts/demo-walkthrough.mjs
 ```
 
----
+Demo accounts (development profile only), password `Demo@12345`:
 
-## Project structure
+| Role | Email |
+|---|---|
+| Patient | `patient@demo.cdlms.dev` |
+| Doctor | `doctor@demo.cdlms.dev` |
+| Pathologist | `pathologist@demo.cdlms.dev` |
+| Receptionist | `reception@demo.cdlms.dev` |
+| Lab technician | `lab@demo.cdlms.dev` |
+| Admin | `admin@demo.cdlms.dev` |
 
-```text
-backend/
-  src/com/cdlms/
-    Main.java           starts the server
-    ClinicServer.java   handles routes, forms and cookies
-    ClinicData.java     stores clinic data (in-memory records)
-    Security.java       handles users and sessions
-    Pages.java          generates HTML and CSS
-  test/com/cdlms/
-    AppTest.java        dependency-free integration tests
-  build.ps1
-  run.ps1
-  test.ps1
+Environment variables and Windows notes: [Setup](Docs/Setup.md).
 
-Docs/                   design documents, schema, decisions, appflow
-phases/                 phase-by-phase build plan (01–10)
+## 9. Repository layout
+
 ```
+backend/    Spring Boot application (com.cdlms.*: auth, patient, appointment, consultation, lab,
+            sample, result, billing, inventory, analytics, staff, dashboard) and Flyway migrations
+frontend/   Next.js application in plain JavaScript (app/ routes per role, components/, lib/ data hooks and helpers)
+Docs/       Product, design, schema, API, rules, security, decisions, test plan, diagrams
+phases/     The ten build phases, each with scope and exit criteria
+scripts/    demo-walkthrough.mjs (end-to-end run and demo data)
+```
+
+## 10. Documentation
+
+| Document | Contents |
+|---|---|
+| [PRD](Docs/PRD.md), [Appflow](Docs/Appflow.md) | Requirements and user flows |
+| [Design](Docs/Design.md) | Screens and visual system |
+| [Schema](Docs/Schema.md), [API](Docs/API.md) | Tables and endpoints |
+| [Rules](Docs/Rules.md), [Security](Docs/Security.md) | Business rules and protections |
+| [Decisions](Docs/Decisions.md) | 32 architecture decision records |
+| [TestPlan](Docs/TestPlan.md), [Tracker](Docs/Tracker.md), [Changelog](Docs/Changelog.md) | Testing, progress, what shipped |
+
+## 11. Known limitations
+
+- Runs on local PostgreSQL; the shared Supabase project and a deployment are not set up.
+- No SMS: reports go by email or download link. No "forgot password" flow; a temporary password is not forced to change at first sign-in.
+- No automatic stock use per test, and no escalation if a critical result stays unacknowledged.
+- No automated browser (Playwright) tests; screens were verified manually in the browser.
+- The pathologist's stamp prints name, qualification and registration number; a signature image is not supported.
+
+Open items are tracked in [OpenQuestions](Docs/OpenQuestions.md).

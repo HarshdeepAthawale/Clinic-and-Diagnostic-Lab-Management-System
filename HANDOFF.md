@@ -1,4 +1,3 @@
-<<<<<<< ours
 # CDLMS: handoff for Codex
 
 Read this first. It says what the project is, what state `main` is in, what the owner decided, how to run and verify it, and what is left.
@@ -93,41 +92,3 @@ The professor said the frontend should be in Java. The submitted frontend is Jav
 - Update the relevant docs (Changelog, Tracker, ADR, schema/API/rules/security) in the same change as the code. Keep migrations append-only: add `V13__...`, never edit an applied one.
 - Run backend tests, frontend tests and lint before saying something is done, and report failures plainly.
 - Do not commit local render artifacts (`.codex-docx-render/` is untracked scratch output).
-=======
-# JDK only CDLMS handoff
-
-The active project is now a strict Java 21 application using only JDK APIs.
-
-## Current architecture
-
-- `com.sun.net.httpserver.HttpServer` handles HTTP.
-- Java methods generate all HTML and CSS.
-- Java collections hold the demo clinic data in memory.
-- Server-side sessions, role checks, password hashing and CSRF tokens use JDK classes.
-- Tests use `HttpClient` and ordinary Java assertions.
-
-There is no JavaScript, Node.js, Maven, Gradle, Spring, Thymeleaf, PostgreSQL driver, Docker runtime, or third-party library.
-
-## Commands
-
-```powershell
-cd backend
-.\test.ps1
-.\run.ps1
-```
-
-The application opens at `http://localhost:8080`. All demo accounts use `Demo@12345`.
-
-## Verified state
-
-- Direct `javac` compilation passes.
-- All dependency-free tests pass.
-- Administrator login and every core route return HTTP 200.
-- Repository scan finds no JavaScript files, package manifests, Maven/Gradle files, or third-party Java imports.
-
-## Important limitation
-
-Data is intentionally stored in memory and resets on restart. A production database would require a vendor JDBC driver, which conflicts with the strict JDK-only requirement.
-
-The documents under `Docs/` describe the former dependency-based implementation and must be rewritten before they are used as the final project report.
->>>>>>> theirs
