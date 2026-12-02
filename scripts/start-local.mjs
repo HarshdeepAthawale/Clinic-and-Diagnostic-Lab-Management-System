@@ -12,7 +12,11 @@ import { spawn } from 'node:child_process';
 import { openSync } from 'node:fs';
 
 const ROOT = 'C:/Users/Harshdeep Athawale/OneDrive/Documents/Projects/Clinic and Diagnostic Lab Management System';
+// 4000, not 8080: another project (the "hub" app) owns 8080.
 const BACKEND_PORT = 4000;
+// 55432, not 5432: a native PostgreSQL instance owns 5432/5433 with different credentials.
+// Dev database: docker run -d --name cdlms-pg -p 55432:5432 -e POSTGRES_DB=cdlms -e POSTGRES_USER=cdlms -e POSTGRES_PASSWORD=cdlms postgres:17-alpine
+const DB_ENV = { DATABASE_URL: 'jdbc:postgresql://localhost:55432/cdlms', DATABASE_USERNAME: 'cdlms', DATABASE_PASSWORD: 'cdlms' };
 
 function detached(cmd, args, cwd, log, extraEnv = {}) {
   const out = openSync(log, 'a');
@@ -30,7 +34,7 @@ function detached(cmd, args, cwd, log, extraEnv = {}) {
 detached('cmd.exe', ['/c', 'mvnw.cmd', 'spring-boot:run', '-Dspring-boot.run.profiles=dev',
   `-Dspring-boot.run.arguments=--server.port=${BACKEND_PORT}`,
   '-Dspring-boot.run.jvmArguments=-Djdk.net.unixdomain.tmpdir=C:\\tmp'],
-  `${ROOT}/backend`, 'C:/tmp/cdlms-backend.log');
+  `${ROOT}/backend`, 'C:/tmp/cdlms-backend.log', DB_ENV);
 
 detached('cmd.exe', ['/c', 'npm', 'run', 'dev'], `${ROOT}/frontend`, 'C:/tmp/cdlms-frontend.log',
   { BACKEND_URL: `http://localhost:${BACKEND_PORT}` });

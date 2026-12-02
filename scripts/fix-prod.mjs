@@ -21,9 +21,12 @@ const FRONTEND = `${ROOT}/frontend`;
 const BACKEND = `${ROOT}/backend`;
 const CLOUDFLARED = 'C:/Program Files (x86)/cloudflared/cloudflared.exe';
 const PROD = 'https://cdlms.athawaleharshdeep.workers.dev';
-// 4000, not 8080: an unrelated scratch app (Downloads/spring-boot-basic) keeps squatting on 8080.
+// 4000, not 8080: another project (the "hub" app) owns 8080.
 const BACKEND_PORT = 4000;
 const BACKEND_ORIGIN = `http://localhost:${BACKEND_PORT}`;
+// 55432, not 5432: a native PostgreSQL instance owns 5432/5433 with different credentials.
+// The dev database runs in docker on 55432 (docker run -p 55432:5432 postgres:17-alpine).
+const DB_URL = 'jdbc:postgresql://localhost:55432/cdlms';
 const STATE = `${ROOT}/scripts/.prod-tunnel.json`; // { url, pid }
 const TUNNEL_LOG = 'C:/tmp/cdlms-tunnel.log';
 const BACKEND_LOG = 'C:/tmp/cdlms-backend.log';
@@ -56,7 +59,8 @@ function startBackend() {
   const p = spawn('cmd.exe', ['/c', 'mvnw.cmd', 'spring-boot:run', '-Dspring-boot.run.profiles=dev',
     `-Dspring-boot.run.arguments=--server.port=${BACKEND_PORT}`,
     '-Dspring-boot.run.jvmArguments=-Djdk.net.unixdomain.tmpdir=C:\\tmp'],
-    { cwd: BACKEND, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    { cwd: BACKEND, detached: true, stdio: ['ignore', out, out], windowsHide: true,
+      env: { ...process.env, DATABASE_URL: DB_URL, DATABASE_USERNAME: 'cdlms', DATABASE_PASSWORD: 'cdlms' } });
   p.unref();
   console.log(`  started backend on :${BACKEND_PORT} (pid ${p.pid}), log: ${BACKEND_LOG}`);
 }
